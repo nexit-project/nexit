@@ -1,0 +1,39 @@
+# Where Qt and Wayland have to be in the image, one path per line; * matches
+# any name. build/image.sh stops when one is missing. After the last rule, no
+# library named there may be anywhere else, so that there is only one copy.
+#
+# Qt
+/usr/local/lib/libQt6Core.so.6
+/usr/local/lib/libQt6Gui.so.6
+/usr/local/lib/libQt6Network.so.6
+/usr/local/lib/libQt6DBus.so.6
+/usr/local/lib/libQt6Qml.so.6
+/usr/local/lib/libQt6Quick.so.6
+/usr/local/lib/libQt6Svg.so.6
+/usr/local/lib/libQt6Multimedia.so.6
+/usr/local/lib/libQt6WaylandClient.so.6
+/usr/local/lib/libQt6WaylandCompositor.so.6
+/usr/local/lib/qt6/plugins/platforms/libqwayland*.so
+/usr/local/lib/qt6/plugins/platforms/libqeglfs.so
+/usr/local/lib/qt6/plugins/platforms/libqoffscreen.so
+/usr/local/lib/qt6/plugins/wayland-shell-integration/libxdg-shell.so
+/usr/local/lib/qt6/plugins/imageformats/libqsvg.so
+/usr/local/lib/qt6/qml/QtQuick/qmldir
+/usr/local/lib/qt6/qml/QtQuick/Controls/qmldir
+/usr/local/lib/qt6/qml/QtQuick/Window/qmldir
+# Wayland
+/usr/local/bin/nexit-compositor
+/usr/local/lib/libwlroots-0.20.so
+/usr/local/lib/libwayland-server.so.0
+/usr/local/lib/libwayland-client.so.0
+/usr/local/lib/libwayland-cursor.so.0
+/usr/local/lib/libwayland-egl.so.1
+/usr/local/lib/libxkbcommon.so.0
+/usr/local/lib/libinput.so.10
+/usr/local/lib/libseat.so.1
+/usr/local/lib/libdrm.so.2
+/usr/local/lib/libpixman-1.so.0
+/usr/local/share/X11/xkb/rules/evdev
+/usr/local/share/fonts/dejavu/DejaVuSans.ttf
+# Only one copy of each of these
+only /usr/local/lib libQt6*.so* libwayland-*.so* libwlroots*.so* libxkbcommon*.so* libinput.so* libseat.so* libdrm*.so* libpixman*.so*

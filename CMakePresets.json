@@ -1,0 +1,93 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "default",
+      "displayName": "nexit, the whole system (amd64)",
+      "generator": "Ninja",
+      "binaryDir": "$env{HOME}/nexit-os-build",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "kernel",
+      "configurePreset": "default",
+      "targets": "kernel"
+    },
+    {
+      "name": "world",
+      "configurePreset": "default",
+      "targets": "world"
+    },
+    {
+      "name": "apple",
+      "configurePreset": "default",
+      "targets": "apple"
+    },
+    {
+      "name": "qt",
+      "configurePreset": "default",
+      "targets": "qt"
+    },
+    {
+      "name": "wayland",
+      "configurePreset": "default",
+      "targets": "wayland"
+    },
+    {
+      "name": "tests",
+      "configurePreset": "default",
+      "targets": "tests"
+    },
+    {
+      "name": "image",
+      "configurePreset": "default",
+      "targets": "image"
+    },
+    {
+      "name": "os",
+      "configurePreset": "default",
+      "targets": "os"
+    },
+    {
+      "name": "qemu",
+      "configurePreset": "default",
+      "targets": "qemu"
+    },
+    {
+      "name": "smoke",
+      "configurePreset": "default",
+      "targets": "smoke"
+    },
+    {
+      "name": "test",
+      "configurePreset": "default",
+      "targets": "test-os"
+    },
+    {
+      "name": "vm-run",
+      "configurePreset": "default",
+      "targets": "vm-run"
+    },
+    {
+      "name": "vm-smoke",
+      "configurePreset": "default",
+      "targets": "vm-smoke"
+    },
+    {
+      "name": "vm-test",
+      "configurePreset": "default",
+      "targets": "vm-test"
+    }
+  ]
+}

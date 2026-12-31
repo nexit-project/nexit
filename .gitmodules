@@ -1,0 +1,12 @@
+[submodule "nexit-core"]
+	path = nexit-core
+	url = https://github.com/nexit-project/nexit-core.git
+	branch = main
+[submodule "nexit-qt"]
+	path = nexit-qt
+	url = https://github.com/nexit-project/nexit-qt.git
+	branch = main
+[submodule "nexit-wayland"]
+	path = nexit-wayland
+	url = https://github.com/nexit-project/nexit-wayland.git
+	branch = main
