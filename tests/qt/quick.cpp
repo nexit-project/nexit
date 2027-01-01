@@ -12,6 +12,7 @@ int main(int argc, char **argv) {
 
 	QQmlEngine engine;
 	QQmlComponent component(&engine);
+	// A local address: with any other one Qt would load it in the background.
 	component.setData(R"(
 		import QtQuick
 		Rectangle {
@@ -19,7 +20,7 @@ int main(int argc, char **argv) {
 			property int sum: [1, 2, 3].reduce((a, b) => a + b, 0)
 			Rectangle { width: 100; height: 100; color: "#ff8000" }
 			Text { x: 120; y: 20; color: "white"; font.pixelSize: 40; text: "Здравей" }
-		})", QUrl("test:/main.qml"));
+		})", QUrl("qrc:/main.qml"));
 	std::unique_ptr<QObject> object(component.create());
 	auto *item = qobject_cast<QQuickItem *>(object.get());
 	if (!check::that(item, "QML is compiled {}", component.errorString().toStdString())) return 1;

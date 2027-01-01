@@ -6,10 +6,12 @@ that in QEMU.
 | Layer | From | Built by |
 |---|---|---|
 | Shell and programs | `nexit-shell`, to come | |
-| Compositor, wlroots | `nexit-wayland` | CMake, Meson |
+| Compositor, wlroots, libwayland | `nexit-wayland` | CMake, Meson |
 | Qt 6 | `nexit-qt` | CMake |
-| Libraries that both use (libwayland, libinput, Mesa, ...) | FreeBSD's packages | not compiled here |
+| Libraries that both use (libinput, Mesa, ...) | FreeBSD's packages | not compiled here |
 | Apple's layer: libdispatch, libxpc, CoreFoundation, launchd, configd, ... | `nexit-core` | `build/apple.sh` |
+| Our own services: `deviced`, which tells programs of devices that come and go | `nexit-core` | CMake (`nexit-core/services`) |
+| `sudo`, `zsh` | `nexit-core` | `build/contrib.sh` |
 | Base system | `nexit-core` | `build/world.sh` |
 | Kernel with Mach, kernel events and IOKit | `nexit-core` | `nexit-core/build/kernel.sh` |
 
@@ -24,6 +26,7 @@ image: no `init` and rc scripts, `devd`, `dhclient`, `cron`, or FreeBSD's
 | `replaced` | The parts of FreeBSD that are left out |
 | `services.off` | The services of NextBSD that we do not have; all others are in the image |
 | `LaunchDaemons` | Our own services |
+| `DirectoryServices` | The group `admin` and its first user, `admin`, who cannot log in until root gives a password with `passwd admin` |
 | `etc` | Our settings, such as `nsswitch.conf` |
 | `patches` | Our patches to Apple's layer; for now only for its build script |
 
@@ -60,7 +63,8 @@ cmake --build --preset test      # the same, then boots it and runs the tests
 The first build takes hours, most of them for Qt. Later ones only repeat what
 changed. With little memory: `cmake --preset default -DNEXIT_JOBS=2`.
 
-One part only: `kernel`, `world`, `apple`, `qt`, `wayland`, `tests`, `image`.
+One part only: `kernel`, `world`, `apple`, `services`, `contrib`, `qt`, `wayland`,
+`tests`, `image`.
 
 ## Running
 
@@ -89,17 +93,15 @@ library is missing. Inside nexit, in this order:
 | `kernel` | What Apple's services need of the kernel: network events, no zombies, events of device files |
 | `mach` | Mach messages, without libraries |
 | `apple` | libmach, libdispatch, libxpc, CoreFoundation |
-| `launchd` | `launchd` is process 1, its services answer, FreeBSD's old parts are gone; and all of NextBSD's own tests of a running system, which take the longest |
+| `launchd` | `launchd` is process 1, its services answer, FreeBSD's old parts are gone; the computer's name; and all of NextBSD's own tests of a running system, which take the longest |
 | `qt` | Event loop, threads, processes, files, sockets; QML drawn without a screen; Qt together with libdispatch and Mach |
-| `wayland` | The compositor starts, shows a Qt window with the right colors, and stops |
+| `wayland` | The compositor starts, shows a Qt window with the right colors, and stops; what libwayland needs of the kernel; input devices from the kernel to libinput, also plugged in later; the compositor as a service of `launchd`, with `seatd` and `notifyd` |
 
 A new test is a program or script in `tests/<group>` that exits 0, added to
 `tests/CMakeLists.txt`.
 
 ## Limits for now
 
-- Without `devd`, the compositor is probably not told about a keyboard or mouse
-  that is plugged in later. That has to come from IOKit.
 - There are no graphics drivers (`drm-kmod`), so the compositor is tested
   without a screen, drawing on the processor.
 - The compositor shows windows but has no input, and no protocol for panels

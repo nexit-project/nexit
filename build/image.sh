@@ -5,6 +5,8 @@
 # Layers, later ones over earlier ones:
 #   the base system and the kernel   nexit-core (build/world.sh)
 #   Apple's system layer             nexit-core (build/apple.sh)
+#   nexit's own services             nexit-core/services
+#   sudo and zsh                     nexit-core (build/contrib.sh)
 #   libraries that are packages      the sysroot of nexit-qt
 #   Qt                               nexit-qt
 #   the compositor                   nexit-wayland
@@ -29,6 +31,8 @@ kernel=$tree/sys/$KERNCONF/kernel
 hosttools=$tree/tmp/legacy/bin
 world=$OS_BUILD_DIR/world/root
 apple=$OS_BUILD_DIR/apple/root
+services=$OS_BUILD_DIR/services/root
+contrib=$OS_BUILD_DIR/contrib/root
 tests=$OS_BUILD_DIR/tests/out
 system=$repo/nexit-core/system
 nextbsd=$repo/nexit-core/lib/nextbsd-userland
@@ -47,6 +51,8 @@ check() {
 	[ -f "$kernel" ] || die "there is no kernel $KERNCONF; build the target kernel"
 	[ -f "$world/METALOG" ] || die "there is no base system; build the target world"
 	[ -d "$apple/usr/lib/system" ] || die "Apple's system layer is not there; build the target apple"
+	[ -x "$services/usr/libexec/deviced" ] || die "nexit's services are not there; build the target services"
+	[ -x "$contrib/usr/bin/sudo" ] || die "sudo and zsh are not there; build the target contrib"
 	[ -d "$QT_BUILD_DIR/nexit/usr/local/lib" ] || die "Qt is not there; build the target qt"
 	[ -x "$WAYLAND_BUILD_DIR/nexit/usr/local/bin/nexit-compositor" ] || die "the compositor is not there; build the target wayland"
 	[ -f "$tests/run.sh" ] || die "the tests are not there; build the target tests"
@@ -99,6 +105,10 @@ add_system() {
 	cp "$nextbsd/src/syslog/syslogd.tproj/asl.conf.osx" "$root/etc/asl.conf"
 	cp "$nextbsd/src/Libnotify/notifyd/notify.conf.MacOSX" "$root/etc/notify.conf"
 
+	# dsjoin writes the time server of a directory between these two lines.
+	printf '\n%s\n%s\n' '# BEGIN directory server (managed by dsjoin and dsleave; do not edit)' \
+		'# END directory server' >>"$root/etc/ntp.conf"
+
 	# Apple's programs know /etc, /var and /tmp as /private/etc, and so on.
 	mkdir -p "$root/private" "$root/Network" "$root/Volumes"
 	for d in etc var tmp; do ln -sfn "../$d" "$root/private/$d"; done
@@ -107,6 +117,8 @@ add_system() {
 		Library/Preferences/SystemConfiguration Users; do
 		mkdir -p "$root/Local/$d"
 	done
+	# The administrators, whom sudoers and adduser --admin mean, and the first one.
+	cp "$system/DirectoryServices/"*.plist "$root/Local/Library/DirectoryServices/"
 	for d in db/launchd.db/com.apple.launchd db/dhcpclient log/com.apple.launchd log/asl/Logs \
 		log/powermanagement vm; do
 		mkdir -p "$root/var/$d"
@@ -129,11 +141,24 @@ assemble() {
 	rsync -aH --exclude=/METALOG --exclude=/usr/include --exclude=/usr/lib/debug --exclude='*.a' "$apple/" "$root/"
 	add_system
 
+	say "nexit's services, sudo and zsh"
+	rsync -a "$services/" "$root/"
+	rsync -a "$contrib/" "$root/"
+	chmod 0440 "$root/etc/sudoers"
+
 	say "Packages, Qt and the compositor"
 	add_local "$QT_BUILD_DIR/sysroot"
-	font=$(python3 "$repo/nexit-qt/build/packages.py" "$QT_BUILD_DIR/downloads/packagesite.yaml" \
-		"$packages_url" "$QT_BUILD_DIR/downloads" dejavu | grep '/dejavu-') || die "the font cannot be downloaded"
-	tar --zstd -xf "$font" -C "$root" --warning=no-unknown-keyword --exclude='+*' 2>/dev/null
+	# What only running programs need: a font, and LLVM, with which Mesa draws.
+	python3 "$repo/nexit-qt/build/packages.py" "$QT_BUILD_DIR/downloads/packagesite.yaml" \
+		"$packages_url" "$QT_BUILD_DIR/downloads" dejavu llvm19-lite >"$BUILD_DIR/packages" ||
+		die "the packages cannot be downloaded"
+	tar --zstd -xf "$(grep '/dejavu-' "$BUILD_DIR/packages")" -C "$root" --warning=no-unknown-keyword --exclude='+*' 2>/dev/null
+	tar --zstd -xf "$(grep '/llvm19-lite-' "$BUILD_DIR/packages")" -C "$root" --warning=no-unknown-keyword \
+		--wildcards '*/llvm19/lib/libLLVM*.so*' 2>/dev/null
+	# As pkg(8) does when it installs: the settings are made from the samples.
+	find "$root/usr/local/etc" -name '*.sample' | while read -r f; do
+		[ -e "${f%.sample}" ] || cp "$f" "${f%.sample}"
+	done
 	add_local "$QT_BUILD_DIR/nexit"
 	add_local "$WAYLAND_BUILD_DIR/nexit"
 
@@ -145,15 +170,18 @@ assemble() {
 	vfs.root.mountfrom="ufs:/dev/ufs/nexit"
 	init_path="/sbin/launchd"
 	console="comconsole,efi"
+	boot_multicons="YES"
+	boot_serial="YES"
 	autoboot_delay="2"
 	END
 }
 
 libraries() {
 	say "Checking the libraries"
-	python3 "$repo/build/libraries.py" "$LLVM_BIN/llvm-readelf" "$root" "$repo/build/places" \
+	python3 "$repo/build/libraries.py" "$LLVM_BIN/llvm-readelf" "$root" "$repo/build/places" "$BUILD_DIR/paths.txt" \
 		/usr/local/bin/nexit-compositor /usr/tests/nexit /sbin/launchd /bin/launchctl \
 		/usr/sbin/configd /usr/sbin/notifyd /usr/lib/system \
+		/usr/libexec/deviced /usr/bin/sudo /bin/zsh \
 		/usr/local/lib/libQt6WaylandClient.so.6 /usr/local/lib/libQt6WaylandCompositor.so.6 \
 		/usr/local/lib/libQt6Quick.so.6 /usr/local/lib/libQt6Multimedia.so.6 \
 		/usr/local/lib/qt6/plugins/platforms ||

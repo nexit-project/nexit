@@ -81,9 +81,33 @@ target_include_directories(wayland-screenshot SYSTEM PRIVATE "${CMAKE_SYSROOT}/u
 target_link_libraries(wayland-screenshot PRIVATE ${WAYLAND_CLIENT})
 add_executable(wayland-window wayland/window.cpp)
 target_link_libraries(wayland-window PRIVATE Qt6::Gui Qt6::Qml Qt6::Quick)
-install(TARGETS wayland-screenshot wayland-window DESTINATION bin)
+# What the compositor needs of the kernel, of seatd and of Apple's services.
+foreach(name kernel input seat services)
+  add_executable(wayland-${name} wayland/${name}.cpp)
+  target_include_directories(wayland-${name} SYSTEM PRIVATE
+    "${CMAKE_SYSROOT}/usr/local/include" "${CMAKE_SYSROOT}/usr/local/include/libevdev-1.0")
+endforeach()
+foreach(library wayland-server evdev input udev seat)
+  find_library(LIB_${library} ${library} REQUIRED)
+endforeach()
+target_link_libraries(wayland-kernel PRIVATE ${LIB_wayland-server} ${WAYLAND_CLIENT})
+target_link_libraries(wayland-input PRIVATE ${LIB_input} ${LIB_evdev} ${LIB_udev})
+target_link_libraries(wayland-seat PRIVATE ${LIB_seat})
+# notify.h includes os/base.h, which NextBSD does not install.
+target_compile_options(wayland-services PRIVATE -fblocks "SHELL:-idirafter ${NEXIT_APPLE}/usr/include"
+  "SHELL:-idirafter ${NEXIT_ROOT}/nexit-core/lib/nextbsd-userland/src/Libnotify/freebsd-shims")
+target_link_options(wayland-services PRIVATE "-L${NEXIT_APPLE}/usr/lib/system"
+  "LINKER:-rpath,/usr/lib/system" "LINKER:--allow-shlib-undefined")
+target_link_libraries(wayland-services PRIVATE ${WAYLAND_CLIENT} -lnotify -lsystem_dispatch -lsystem_blocks -lsystem_kernel)
+foreach(name kernel input)
+  set_target_properties(wayland-${name} PROPERTIES OUTPUT_NAME ${name} RUNTIME_OUTPUT_DIRECTORY wayland)
+  install(TARGETS wayland-${name} DESTINATION wayland)
+endforeach()
+install(TARGETS wayland-screenshot wayland-window wayland-seat wayland-services DESTINATION bin)
 
 install(PROGRAMS run.sh DESTINATION .)
-install(PROGRAMS system/base.sh system/libraries.sh DESTINATION system)
-install(PROGRAMS launchd/services.sh launchd/nextbsd.sh DESTINATION launchd)
-install(PROGRAMS wayland/compositor.sh DESTINATION wayland)
+install(PROGRAMS system/base.sh system/libraries.sh system/paths.sh DESTINATION system)
+# The list that build/libraries.py checks as well.
+install(FILES ../build/places DESTINATION .)
+install(PROGRAMS launchd/services.sh launchd/hostname.sh launchd/nextbsd.sh DESTINATION launchd)
+install(PROGRAMS wayland/compositor.sh wayland/services.sh DESTINATION wayland)

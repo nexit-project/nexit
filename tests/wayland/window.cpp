@@ -14,12 +14,13 @@ int main(int argc, char **argv) {
 
 	QQmlEngine engine;
 	QQmlComponent component(&engine);
+	// A local address: with any other one Qt would load it in the background.
 	component.setData(R"(
 		import QtQuick
 		Window {
 			visible: true; width: 400; height: 300; color: "#c02040"; title: "nexit test"
 			Text { anchors.centerIn: parent; color: "white"; font.pixelSize: 48; text: "nexit" }
-		})", QUrl("test:/window.qml"));
+		})", QUrl("qrc:/window.qml"));
 	std::unique_ptr<QObject> object(component.create());
 	auto *window = qobject_cast<QQuickWindow *>(object.get());
 	if (!window) {

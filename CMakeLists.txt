@@ -81,6 +81,17 @@ nexit_part(wayland "Compositor (nexit-wayland)" DEPENDS sysroot
   THEN ${CMAKE_COMMAND} -E env DESTDIR=${NEXIT_WAYLAND_BUILD}/nexit
     ${CMAKE_COMMAND} --install ${NEXIT_WAYLAND_BUILD})
 
+# What needs those libraries, but belongs to the core: nexit's own services, and
+# programs that are neither Apple's nor FreeBSD's.
+nexit_part(services "nexit's services (nexit-core)" DEPENDS apple sysroot
+  COMMAND ${CMAKE_COMMAND} -S ${CMAKE_SOURCE_DIR}/nexit-core/services -B ${out}/services/obj -G Ninja
+    -DCMAKE_TOOLCHAIN_FILE=${CMAKE_SOURCE_DIR}/nexit-wayland/cmake/nexit.cmake -DCMAKE_BUILD_TYPE=Release
+    -DCMAKE_INSTALL_PREFIX=/ -DNEXIT_APPLE=${out}/apple/root ${wayland_args}
+  THEN ${CMAKE_COMMAND} --build ${out}/services/obj --parallel ${jobs}
+  THEN ${CMAKE_COMMAND} -E env DESTDIR=${out}/services/root ${CMAKE_COMMAND} --install ${out}/services/obj)
+nexit_part(contrib "sudo and zsh (nexit-core)" DEPENDS sysroot
+  COMMAND ${common} BUILD_DIR=${out}/contrib sh ${CMAKE_SOURCE_DIR}/build/contrib.sh)
+
 # The programs in tests/, then the disk image with everything.
 nexit_part(tests "Tests" DEPENDS apple qt
   COMMAND ${CMAKE_COMMAND} -E env NEXIT_SYSROOT=${NEXIT_QT_BUILD}/sysroot NEXIT_LLVM_BIN=${NEXIT_LLVM_ROOT}/bin
@@ -90,7 +101,7 @@ nexit_part(tests "Tests" DEPENDS apple qt
     -DNEXIT_ROOT=${CMAKE_SOURCE_DIR} -DNEXIT_APPLE=${out}/apple/root
   THEN ${CMAKE_COMMAND} --build ${out}/tests/obj --parallel ${jobs}
   THEN ${CMAKE_COMMAND} --install ${out}/tests/obj)
-nexit_part(image "Disk image" DEPENDS tests wayland
+nexit_part(image "Disk image" DEPENDS tests wayland services contrib
   COMMAND ${common} BUILD_DIR=${out}/image sh ${CMAKE_SOURCE_DIR}/build/image.sh)
 add_custom_target(os ALL DEPENDS image)
 

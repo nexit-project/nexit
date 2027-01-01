@@ -1,39 +1,144 @@
-# Where Qt and Wayland have to be in the image, one path per line; * matches
-# any name. build/image.sh stops when one is missing. After the last rule, no
-# library named there may be anywhere else, so that there is only one copy.
+# Where Qt, Wayland and everything they stand on have to be in nexit, by project.
+# Read by build/libraries.py, before the image is made, and by
+# tests/system/paths.sh inside nexit. Both stop at a path that is missing.
 #
-# Qt
+#   [<project>]                          the lines below belong to it
+#   <path>                               * matches any name
+#   in <file> <text>                     the project is part of that file
+#   only <directory> <pattern of names>  those libraries are nowhere else, so
+#                                        that there is one copy of each
+
+# Qt: the modules in nexit-qt/third_party
+[qtbase]
 /usr/local/lib/libQt6Core.so.6
 /usr/local/lib/libQt6Gui.so.6
 /usr/local/lib/libQt6Network.so.6
 /usr/local/lib/libQt6DBus.so.6
-/usr/local/lib/libQt6Qml.so.6
-/usr/local/lib/libQt6Quick.so.6
-/usr/local/lib/libQt6Svg.so.6
-/usr/local/lib/libQt6Multimedia.so.6
+/usr/local/lib/libQt6OpenGL.so.6
 /usr/local/lib/libQt6WaylandClient.so.6
-/usr/local/lib/libQt6WaylandCompositor.so.6
 /usr/local/lib/qt6/plugins/platforms/libqwayland*.so
 /usr/local/lib/qt6/plugins/platforms/libqeglfs.so
 /usr/local/lib/qt6/plugins/platforms/libqoffscreen.so
 /usr/local/lib/qt6/plugins/wayland-shell-integration/libxdg-shell.so
+[qtshadertools]
+/usr/local/lib/libQt6ShaderTools.so.6
+[qtsvg]
+/usr/local/lib/libQt6Svg.so.6
 /usr/local/lib/qt6/plugins/imageformats/libqsvg.so
+[qtimageformats]
+/usr/local/lib/qt6/plugins/imageformats/libqwebp.so
+[qtdeclarative]
+/usr/local/lib/libQt6Qml.so.6
+/usr/local/lib/libQt6Quick.so.6
 /usr/local/lib/qt6/qml/QtQuick/qmldir
 /usr/local/lib/qt6/qml/QtQuick/Controls/qmldir
 /usr/local/lib/qt6/qml/QtQuick/Window/qmldir
-# Wayland
+[qtwayland]
+/usr/local/lib/libQt6WaylandCompositor.so.6
+/usr/local/lib/qt6/qml/QtWayland/Compositor/qmldir
+[qtmultimedia]
+/usr/local/lib/libQt6Multimedia.so.6
+/usr/local/lib/qt6/plugins/multimedia/libffmpegmediaplugin.so
+/usr/local/lib/qt6/qml/QtMultimedia/qmldir
+[qttools]
+/usr/local/bin/qtdiag
+/usr/local/bin/qdbus
+
+# Wayland: the compositor and the projects in nexit-wayland/third_party
+[nexit-wayland]
 /usr/local/bin/nexit-compositor
+[wlroots]
 /usr/local/lib/libwlroots-0.20.so
+[libliftoff]
+in /usr/local/lib/libwlroots-0.20.so liftoff_device
+[wayland]
 /usr/local/lib/libwayland-server.so.0
 /usr/local/lib/libwayland-client.so.0
 /usr/local/lib/libwayland-cursor.so.0
 /usr/local/lib/libwayland-egl.so.1
+[wayland-protocols]
+/usr/local/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml
+[libxkbcommon]
 /usr/local/lib/libxkbcommon.so.0
+[libinput]
 /usr/local/lib/libinput.so.10
+/usr/local/share/libinput/10-generic-keyboard.quirks
+[seatd]
 /usr/local/lib/libseat.so.1
+/usr/local/bin/seatd
+[libdrm]
 /usr/local/lib/libdrm.so.2
+[pixman]
 /usr/local/lib/libpixman-1.so.0
+[libdisplay-info]
+/usr/local/lib/libdisplay-info.so.4
+[epoll-shim]
+/usr/local/lib/libepoll-shim.so.0
+
+# What those need. Libraries that are not named here are found by following the
+# ones above.
+[libglvnd]
+/usr/local/lib/libEGL.so.1
+/usr/local/lib/libGLESv2.so.2
+/usr/local/lib/libGLdispatch.so.0
+[mesa]
+/usr/local/lib/libEGL_mesa.so.0
+/usr/local/lib/libgbm.so.1
+/usr/local/lib/gbm/dri_gbm.so
+/usr/local/share/glvnd/egl_vendor.d/50_mesa.json
+[llvm]
+/usr/local/llvm19/lib/libLLVM.so.19.1
+[libudev-devd]
+/usr/local/lib/libudev.so.0
+[libevdev]
+/usr/local/lib/libevdev.so.2
+[mtdev]
+/usr/local/lib/libmtdev.so.1
+[libwacom]
+/usr/local/lib/libwacom.so.9
+[libffi]
+/usr/local/lib/libffi.so.8
+[basu]
+/usr/local/lib/libbasu.so.0
+[xkeyboard-config]
 /usr/local/share/X11/xkb/rules/evdev
+[dbus]
+/usr/local/lib/libdbus-1.so.3
+/usr/local/bin/dbus-daemon
+[icu]
+/usr/local/lib/libicuuc.so.76
+/usr/local/lib/libicui18n.so.76
+/usr/local/lib/libicudata.so.76
+[fontconfig]
+/usr/local/lib/libfontconfig.so.1
+/usr/local/etc/fonts/fonts.conf
+[freetype]
+/usr/local/lib/libfreetype.so.6
+[harfbuzz]
+/usr/local/lib/libharfbuzz.so.0
+[png]
+/usr/local/lib/libpng16.so.16
+[jpeg-turbo]
+/usr/local/lib/libjpeg.so.8
+[webp]
+/usr/local/lib/libwebp.so.7
+[pcre2]
+/usr/local/lib/libpcre2-16.so.0
+[double-conversion]
+/usr/local/lib/libdouble-conversion.so.3
+[zstd]
+/usr/local/lib/libzstd.so.1
+[vulkan-loader]
+/usr/local/lib/libvulkan.so.1
+[ffmpeg]
+/usr/local/lib/libavcodec.so.63
+/usr/local/lib/libavformat.so.63
+/usr/local/lib/libavutil.so.61
+/usr/local/lib/libswresample.so.7
+/usr/local/lib/libswscale.so.10
+[pipewire]
+/usr/local/lib/libpipewire-0.3.so.0
+[dejavu]
 /usr/local/share/fonts/dejavu/DejaVuSans.ttf
-# Only one copy of each of these
-only /usr/local/lib libQt6*.so* libwayland-*.so* libwlroots*.so* libxkbcommon*.so* libinput.so* libseat.so* libdrm*.so* libpixman*.so*
+
+only /usr/local/lib libQt6*.so* libwayland-*.so* libwlroots*.so* libxkbcommon*.so* libinput.so* libseat.so* libdrm.so* libdrm_*.so* libpixman*.so* libdisplay-info*.so* libepoll-shim*.so* libEGL*.so* libgbm.so*

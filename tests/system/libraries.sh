@@ -11,7 +11,9 @@ places() {
 	if echo "$list" | grep -q 'not found'; then
 		echo "not ok - $1 finds its libraries"; echo "$list" | grep 'not found'; failed=1; return
 	fi
-	list=$(echo "$list" | awk -v name="^($2)" '$1 ~ name && $2 == "=>" { print $1, $3 }')
+	# Plugins name their directory as /usr/local/lib/qt6/plugins/.../../../..
+	list=$(echo "$list" | awk -v name="^($2)" '$1 ~ name && $2 == "=>" { print $1, $3 }' |
+		while read -r library path; do echo "$library $(realpath "$(dirname "$path")")/${path##*/}"; done)
 	wrong=$(echo "$list" | awk -v dir="$3" 'NF && $2 != dir "/" $1')
 	if [ -z "$list" ]; then
 		echo "not ok - $1 uses $2"; failed=1

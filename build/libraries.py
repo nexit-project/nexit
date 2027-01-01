@@ -2,15 +2,17 @@
 """Checks that the libraries are in their places in the image, before booting it,
 and that every library a program needs is there.
 
-usage: libraries.py <llvm-readelf> <root> <places> [<path in root that has to be complete>...]
+usage: libraries.py <llvm-readelf> <root> <places> <table> [<path in root that has to be complete>...]
 
-places is the list build/places.
+places is the list build/places. table is written: every project of the list and
+every library that was followed, with their paths.
 
 Follows the libraries from the given files and directories. Libraries that
 programs load themselves (dlopen) are not seen.
 """
 import fnmatch
 import os
+import pathlib
 import re
 import subprocess
 import sys
@@ -52,29 +54,42 @@ def find(root, pattern):
 
 
 def check_places(root, places):
-    """What is not where the list says."""
-    wrong = []
+    """What is where, and what is not where the list says."""
+    wrong, table, project = [], [], ""
     with open(places, encoding="utf-8") as lines:
         rules = [line.split() for line in lines if line.strip() and not line.startswith("#")]
     for rule in rules:
+        if rule[0].startswith("["):
+            project = rule[0].strip("[]")
+            continue
+        if rule[0] == "in":
+            path = inside(root, rule[1])
+            if path is None or " ".join(rule[2:]).encode() not in pathlib.Path(root + path).read_bytes():
+                wrong.append(f"{project}: not inside {rule[1]}")
+            else:
+                table.append(f"{project:20} inside {rule[1]}")
+            continue
         if rule[0] != "only":
-            if not find(root, rule[0]):
-                wrong.append(f"not in its place: {rule[0]}")
+            found = find(root, rule[0])
+            if not found:
+                wrong.append(f"{project}: not in its place: {rule[0]}")
+            table += [f"{project:20} {path}" for path in found]
             continue
         for directory, _, files in os.walk(root):
             where = directory[len(root):]
             if where != rule[1]:
                 wrong += [f"a second copy: {where}/{f}" for f in files
                           if any(fnmatch.fnmatch(f, pattern) for pattern in rule[2:])]
-    return wrong, len(rules)
+    return wrong, table
 
 
 def main():
-    readelf, root, places, *starts = sys.argv[1:]
-    wrong, count = check_places(root, places)
+    readelf, root, places, output, *starts = sys.argv[1:]
+    wrong, table = check_places(root, places)
+    starts += sorted({line.split()[1] for line in table if line.split()[1].startswith("/")})
     for line in wrong:
         print(line, file=sys.stderr)
-    print(f"==> {count} places checked, {len(wrong)} wrong")
+    print(f"==> {len(table) + len(wrong)} places checked, {len(wrong)} wrong")
 
     def elf(path):
         try:
@@ -97,7 +112,7 @@ def main():
         else:
             sys.exit(f"error: {start} is not in the image")
 
-    seen, missing = set(), {}
+    seen, missing, used = set(), {}, {}
     while todo:
         path = real(todo.pop())
         if path is None or path in seen or not elf(path):
@@ -112,9 +127,12 @@ def main():
                           if real(c := os.path.normpath(f"{d}/{name}"))), None)
             if found:
                 todo.append(found)
+                used.setdefault(name, set()).add(real(found))
             else:
                 missing.setdefault(name, []).append(path)
 
+    lines = [f"{name:36} {path}" for name, paths in sorted(used.items()) for path in sorted(paths)]
+    pathlib.Path(output).write_text("\n".join(["PROJECTS", *table, "", "DEPENDENCIES", *lines, ""]), encoding="utf-8")
     for name, users in sorted(missing.items()):
         print(f"missing: {name}, needed by {', '.join(users[:3])}", file=sys.stderr)
     print(f"==> {len(seen)} programs and libraries checked, {len(missing)} libraries missing")

@@ -51,6 +51,17 @@ apple() {
 		patch -d "$src" -p1 --forward --fuzz=0 --silent <"$patches/$p" || die "$p does not apply"
 	done
 
+	# In the headers that FreeBSD's build uses, many are links to its source.
+	# Installing a header of Apple over one would write into the kernel's source.
+	tmp=$obj$freebsd/$TARGET.$TARGET_ARCH/tmp
+	[ -d "$tmp/usr/include" ] || die "$tmp/usr/include is missing; build the target world"
+	find "$tmp/usr/include" -type l | while read -r link; do
+		file=$(readlink -f "$link") || die "$link leads nowhere"
+		case $file in
+		"$freebsd"/*) [ ! -f "$file" ] || cp --remove-destination -p "$file" "$link" ;;
+		esac
+	done
+
 	say "Building Apple's system layer; the log is $log"
 	# It takes the headers and libraries from SYSROOT into those of FreeBSD's
 	# build. They are there already, from the base system, so it gets nothing.

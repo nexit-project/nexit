@@ -31,13 +31,16 @@ int main(int argc, char **argv) {
 	dispatch_source_t source = dispatch_source_create(DISPATCH_SOURCE_TYPE_MACH_RECV, port, 0, queue);
 	if (!check::that(source != nullptr, "libdispatch watches it")) return 1;
 
+	// A block copies the C++ objects it uses, and an application cannot be
+	// copied: it gets a pointer. (clang 21 crashes here instead of saying so.)
+	QCoreApplication *const qt = &app;
 	dispatch_source_set_event_handler(source, ^{
 		struct { mach_msg_header_t header; char room[256]; } message{};
 		const auto status = mach_msg(&message.header, MACH_RCV_MSG | MACH_RCV_TIMEOUT, 0, sizeof message, port, 1000, MACH_PORT_NULL);
 		if (status != KERN_SUCCESS) return;
 		const int id = message.header.msgh_id;
 		const bool other_thread = QThread::currentThreadId() != main_thread;
-		QMetaObject::invokeMethod(&app, [=] {
+		QMetaObject::invokeMethod(qt, [=] {
 			check::that(id == 2027, "the queue receives the message (id {})", id);
 			check::that(other_thread, "it does so outside Qt's main thread");
 			check::that(QThread::currentThreadId() == main_thread, "the result arrives in Qt's event loop");
