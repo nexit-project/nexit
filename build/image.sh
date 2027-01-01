@@ -11,6 +11,7 @@
 #   Qt                               nexit-qt
 #   the compositor                   nexit-wayland
 #   the desktop                      nexit-shell
+#   Skal and Klara Files             nexit-apps
 #   the tests                        tests/
 #
 # Apple's launchd is process 1, and what Apple's layer has replaces FreeBSD's: a
@@ -25,7 +26,7 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 : "${KERNEL_BUILD_DIR:=$HOME/nexit-build/kernel}"
 : "${OS_BUILD_DIR:=$HOME/nexit-os-build}"
 : "${QT_BUILD_DIR:=$HOME/nexit-qt-build}" "${WAYLAND_BUILD_DIR:=$HOME/nexit-wayland-build}"
-: "${SHELL_BUILD_DIR:=$HOME/nexit-shell-build}"
+: "${SHELL_BUILD_DIR:=$HOME/nexit-shell-build}" "${APPS_BUILD_DIR:=$HOME/nexit-apps-build}"
 : "${BUILD_DIR:=$OS_BUILD_DIR/image}"
 
 tree=$KERNEL_BUILD_DIR/obj$KERNEL_BUILD_DIR/src/$TARGET.$TARGET_ARCH
@@ -58,6 +59,7 @@ check() {
 	[ -d "$QT_BUILD_DIR/nexit/usr/local/lib" ] || die "Qt is not there; build the target qt"
 	[ -x "$WAYLAND_BUILD_DIR/nexit/usr/local/bin/nexit-compositor" ] || die "the compositor is not there; build the target wayland"
 	[ -x "$SHELL_BUILD_DIR/nexit/usr/local/bin/klara" ] || die "the desktop is not there; build the target shell"
+	[ -x "$APPS_BUILD_DIR/nexit/usr/local/bin/klara-files" ] || die "the programs are not there; build the target apps"
 	[ -f "$tests/run.sh" ] || die "the tests are not there; build the target tests"
 	for tool in makefs mkimg; do
 		[ -x "$hosttools/$tool" ] || die "$hosttools/$tool is missing; build the target world"
@@ -168,6 +170,7 @@ assemble() {
 		# Their services, for launchd.
 		rsync -a "$part/nexit/System/" "$root/System/"
 	done
+	add_local "$APPS_BUILD_DIR/nexit"
 
 	say "The tests"
 	mkdir -p "$root/usr/tests/nexit"
@@ -186,9 +189,10 @@ assemble() {
 libraries() {
 	say "Checking the libraries"
 	python3 "$repo/build/libraries.py" "$LLVM_BIN/llvm-readelf" "$root" "$repo/build/places" "$BUILD_DIR/paths.txt" \
-		/usr/local/bin/nexit-compositor /usr/local/bin/klara /usr/tests/nexit /sbin/launchd /bin/launchctl \
+		/usr/local/bin/nexit-compositor /usr/local/bin/klara \
+		/usr/local/bin/klara-files /usr/local/bin/skal /usr/local/bin/skal-terminal /usr/tests/nexit /sbin/launchd /bin/launchctl \
 		/usr/sbin/configd /usr/sbin/notifyd /usr/lib/system \
-		/usr/libexec/deviced /usr/bin/sudo /bin/zsh \
+		/usr/libexec/deviced /usr/libexec/loginwindow /usr/bin/sudo /bin/zsh \
 		/usr/local/lib/libQt6WaylandClient.so.6 /usr/local/lib/libQt6WaylandCompositor.so.6 \
 		/usr/local/lib/libQt6Quick.so.6 /usr/local/lib/libQt6Multimedia.so.6 \
 		/usr/local/lib/qt6/plugins/platforms ||

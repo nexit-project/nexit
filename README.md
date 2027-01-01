@@ -5,18 +5,19 @@ that in QEMU.
 
 | Layer | From | Built by |
 |---|---|---|
+| Programs: Klara Files, Skal | `nexit-apps` | CMake |
 | Desktop | `nexit-shell` | CMake |
 | Compositor, wlroots, libwayland | `nexit-wayland` | CMake, Meson |
 | Qt 6 | `nexit-qt` | CMake |
 | Libraries that both use (libinput, Mesa, ...) | FreeBSD's packages | not compiled here |
 | Apple's layer: libdispatch, libxpc, CoreFoundation, launchd, configd, ... | `nexit-core` | `build/apple.sh` |
-| Our own services: `deviced`, which tells programs of devices that come and go | `nexit-core` | CMake (`nexit-core/services`) |
+| Our own services: `deviced`, which tells programs of devices that come and go, and `loginwindow` | `nexit-core` | CMake (`nexit-core/services`) |
 | `sudo`, `zsh` | `nexit-core` | `build/contrib.sh` |
 | Base system | `nexit-core` | `build/world.sh` |
 | Kernel with Mach, kernel events and IOKit | `nexit-core` | `nexit-core/build/kernel.sh` |
 
 Each layer stands on those below it: `nexit-core` → `nexit-wayland` and
-`nexit-qt` → `nexit-shell`.
+`nexit-qt` → `nexit-shell` → `nexit-apps`.
 
 ## Starting up
 
@@ -26,12 +27,31 @@ nexit starts the desktop, not a text login. `launchd` runs three services:
 |---|---|---|
 | `org.nexit.seatd` | Opens mouse and keyboard for the compositor | `nexit-wayland/session` |
 | `org.nextbsd.WindowServer` | `nexit-compositor`: has the screen, mouse and keyboard | `nexit-wayland/session` |
-| `org.nexit.shell` | The desktop, on the whole screen of the compositor | `nexit-shell/session` |
+| `org.nexit.shell` | `loginwindow`: the login window, then the desktop of who has logged in | `nexit-core/services`, `nexit-shell/session` |
 
 The desktop is itself the compositor for the programs in its windows; the one of
-`nexit-wayland` shows the result. Both run as `admin`, without asking for a
-password, as there is no login window yet. Without a graphics driver the
-compositor draws on the picture that UEFI set up (`/dev/ttyv0`).
+`nexit-wayland` shows the result. Without a graphics driver the compositor draws on the picture that UEFI set up (`/dev/ttyv0`).
+
+### Logging in
+
+A new computer first asks for a name and a password and makes the account of its
+owner, an administrator. After that it asks who it is. `adduser` makes more
+accounts; those without a password that fits (`admin`, until `passwd admin`) are
+not shown. Log Out leads back to the login window.
+
+Only `loginwindow` is root. It checks passwords through PAM
+(`/etc/pam.d/loginwindow`) and starts `klara` as `_windowserver` for the login
+window and as the person for the desktop; the two talk to it over a socket that
+nobody else has. If the desktop ends by accident it starts again, locked if it
+was locked.
+
+Root can have somebody logged in without a password when the computer starts, by
+writing their name in
+`/Local/Library/Preferences/org.nexit.loginwindow.autologin`.
+
+Sleep is in the menu if the computer has S3. In QEMU it falls asleep but cannot
+wake up: OVMF does not go back to real mode, as ACPI wants, before it calls the
+kernel.
 
 The name `org.nextbsd.WindowServer` is NextBSD's: while that service is loaded,
 `launchd` starts no text login on the screen. The serial console keeps its login.
@@ -51,7 +71,7 @@ image: no `init` and rc scripts, `devd`, `dhclient`, `cron`, or FreeBSD's
 | `replaced` | The parts of FreeBSD that are left out |
 | `services.off` | The services of NextBSD that we do not have; all others are in the image |
 | `LaunchDaemons` | Our own services |
-| `DirectoryServices` | The group `admin` and its first user, `admin`, who cannot log in until root gives a password with `passwd admin` |
+| `DirectoryServices` | The group `admin` and its first user, `admin`, who cannot log in until root gives a password with `passwd admin`; `_windowserver`, whose the screen is |
 | `etc` | Our settings, such as `nsswitch.conf` |
 | `patches` | Our patches to Apple's layer; for now only for its build script |
 
@@ -92,7 +112,7 @@ The first build takes hours, most of them for Qt. Later ones only repeat what
 changed. With little memory: `cmake --preset default -DNEXIT_JOBS=2`.
 
 One part only: `kernel`, `world`, `apple`, `services`, `contrib`, `qt`, `wayland`,
-`shell`, `tests`, `image`.
+`shell`, `apps`, `tests`, `image`.
 
 ## Running
 

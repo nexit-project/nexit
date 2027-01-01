@@ -170,9 +170,10 @@ def test(groups, smoke=False):
         vm.type("root")
         vm.wait(rb"root@\S*:\S* [#%] ?|\n# ", 120)
         if smoke:
-            # Up is when it is shown and has nothing left to draw.
-            vm.type("until grep -q 'mapped: Klara' /var/log/windowserver.log; do sleep 2; done; old=; "
-                    "until t=$(ps -axo time,comm | grep klara) && [ \"$t\" = \"$old\" ]; do old=$t; sleep 5; done; "
+            # Up is when it is shown and has nothing left to draw, or after two
+            # minutes: a blinking cursor is always drawn.
+            vm.type("until grep -q 'mapped: Klara' /var/log/windowserver.log; do sleep 2; done; old=; n=24; "
+                    "until [ $n = 0 ] || t=$(ps -axo time,comm | grep klara) && [ \"$t\" = \"$old\" ]; do old=$t; n=$((n-1)); sleep 5; done; "
                     "echo DESKTOP-''UP")
             try:
                 vm.wait(rb"DESKTOP-UP", TIMEOUT)

@@ -81,8 +81,13 @@ in /usr/local/lib/libwlroots-0.20.so liftoff_device
 # The desktop
 [nexit-shell]
 /usr/local/bin/klara
+/usr/local/bin/klara-files
+/usr/local/bin/skal
+/usr/local/bin/skal-terminal
 /usr/local/share/klara/style
 /System/Library/LaunchDaemons/org.nexit.shell.plist
+/usr/libexec/loginwindow
+/etc/pam.d/loginwindow
 
 # What those need. Libraries that are not named here are found by following the
 # ones above.

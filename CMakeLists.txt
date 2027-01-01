@@ -6,7 +6,7 @@
 #
 #   kernel -> world -> apple --+
 #   sysroot -> qt -------+-----+-> tests -> image -> qemu, smoke, test
-#         \--> wayland --+-> shell
+#         \--> wayland --+-> shell, apps
 #
 # Every part has a build of its own (FreeBSD's make, Qt's CMake, Meson), so the
 # targets run those. Each knows what is up to date, so the targets always run.
@@ -19,7 +19,7 @@ endif()
 if(CMAKE_BINARY_DIR STREQUAL CMAKE_SOURCE_DIR)
   message(FATAL_ERROR "Build outside the sources: cmake --preset default")
 endif()
-foreach(part core qt wayland shell)
+foreach(part core qt wayland shell apps)
   if(NOT EXISTS "${CMAKE_SOURCE_DIR}/nexit-${part}/CMakeLists.txt")
     message(FATAL_ERROR "nexit-${part} is missing; clone it here")
   endif()
@@ -34,6 +34,7 @@ set(NEXIT_CORE_BUILD "$ENV{HOME}/nexit-build" CACHE PATH "Build directory of nex
 set(NEXIT_QT_BUILD "$ENV{HOME}/nexit-qt-build" CACHE PATH "Build directory of nexit-qt")
 set(NEXIT_WAYLAND_BUILD "$ENV{HOME}/nexit-wayland-build" CACHE PATH "Build directory of nexit-wayland")
 set(NEXIT_SHELL_BUILD "$ENV{HOME}/nexit-shell-build" CACHE PATH "Build directory of nexit-shell")
+set(NEXIT_APPS_BUILD "$ENV{HOME}/nexit-apps-build" CACHE PATH "Build directory of nexit-apps")
 
 if(NEXIT_JOBS)
   set(jobs "${NEXIT_JOBS}")
@@ -44,7 +45,7 @@ set(out "${CMAKE_BINARY_DIR}")
 set(common ${CMAKE_COMMAND} -E env LLVM=${NEXIT_LLVM} LLVM_BIN=${NEXIT_LLVM_ROOT}/bin JOBS=${jobs}
   KERNEL_BUILD_DIR=${NEXIT_CORE_BUILD}/kernel OS_BUILD_DIR=${out} WORLD_BUILD_DIR=${out}/world
   QT_BUILD_DIR=${NEXIT_QT_BUILD} WAYLAND_BUILD_DIR=${NEXIT_WAYLAND_BUILD}
-  SHELL_BUILD_DIR=${NEXIT_SHELL_BUILD})
+  SHELL_BUILD_DIR=${NEXIT_SHELL_BUILD} APPS_BUILD_DIR=${NEXIT_APPS_BUILD})
 
 # nexit_part(<name> <comment> [DEPENDS <targets>] COMMAND <command> [THEN <command>]...)
 function(nexit_part name comment)
@@ -89,10 +90,21 @@ nexit_part(shell "Desktop (nexit-shell)" DEPENDS qt wayland apple
     ${CMAKE_COMMAND} -S ${CMAKE_SOURCE_DIR}/nexit-shell -B ${NEXIT_SHELL_BUILD} -G Ninja
     -DCMAKE_TOOLCHAIN_FILE=${NEXIT_QT_BUILD}/nexit/usr/local/lib/cmake/Qt6/qt.toolchain.cmake
     -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr/local -DCMAKE_SKIP_INSTALL_RPATH=ON
-    -DBUILD_TESTING=OFF -DKLARA_WAYLAND=ON -DNEXIT_APPLE=${out}/apple/root
+    -DBUILD_TESTING=OFF -DKLARA_WAYLAND=ON
   THEN ${CMAKE_COMMAND} --build ${NEXIT_SHELL_BUILD} --parallel ${jobs}
   THEN ${CMAKE_COMMAND} -E env DESTDIR=${NEXIT_SHELL_BUILD}/nexit
     ${CMAKE_COMMAND} --install ${NEXIT_SHELL_BUILD} --strip)
+
+# The programs: Skal, Klara Files.
+nexit_part(apps "Programs (nexit-apps)" DEPENDS qt apple
+  COMMAND ${CMAKE_COMMAND} -E env NEXIT_SYSROOT=${NEXIT_QT_BUILD}/sysroot NEXIT_LLVM_BIN=${NEXIT_LLVM_ROOT}/bin
+    ${CMAKE_COMMAND} -S ${CMAKE_SOURCE_DIR}/nexit-apps -B ${NEXIT_APPS_BUILD} -G Ninja
+    -DCMAKE_TOOLCHAIN_FILE=${NEXIT_QT_BUILD}/nexit/usr/local/lib/cmake/Qt6/qt.toolchain.cmake
+    -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr/local -DCMAKE_SKIP_INSTALL_RPATH=ON
+    -DBUILD_TESTING=OFF -DNEXIT_WAYLAND=ON -DNEXIT_APPLE=${out}/apple/root
+  THEN ${CMAKE_COMMAND} --build ${NEXIT_APPS_BUILD} --parallel ${jobs}
+  THEN ${CMAKE_COMMAND} -E env DESTDIR=${NEXIT_APPS_BUILD}/nexit
+    ${CMAKE_COMMAND} --install ${NEXIT_APPS_BUILD} --strip)
 
 # What needs those libraries, but belongs to the core: nexit's own services, and
 # programs that are neither Apple's nor FreeBSD's.
@@ -114,7 +126,7 @@ nexit_part(tests "Tests" DEPENDS apple qt
     -DNEXIT_ROOT=${CMAKE_SOURCE_DIR} -DNEXIT_APPLE=${out}/apple/root
   THEN ${CMAKE_COMMAND} --build ${out}/tests/obj --parallel ${jobs}
   THEN ${CMAKE_COMMAND} --install ${out}/tests/obj)
-nexit_part(image "Disk image" DEPENDS tests shell services contrib
+nexit_part(image "Disk image" DEPENDS tests shell apps services contrib
   COMMAND ${common} BUILD_DIR=${out}/image sh ${CMAKE_SOURCE_DIR}/build/image.sh)
 add_custom_target(os ALL DEPENDS image)
 

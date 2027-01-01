@@ -14,3 +14,7 @@
 	path = nexit-shell
 	url = https://github.com/nexit-project/nexit-shell.git
 	branch = main
+[submodule "nexit-apps"]
+	path = nexit-apps
+	url = https://github.com/nexit-project/nexit-apps.git
+	branch = main
