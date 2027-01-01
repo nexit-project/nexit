@@ -84,12 +84,12 @@ nexit_part(wayland "Compositor (nexit-wayland)" DEPENDS sysroot
     ${CMAKE_COMMAND} --install ${NEXIT_WAYLAND_BUILD})
 
 # The desktop: drawn with Qt, shown by the compositor.
-nexit_part(shell "Desktop (nexit-shell)" DEPENDS qt wayland
+nexit_part(shell "Desktop (nexit-shell)" DEPENDS qt wayland apple
   COMMAND ${CMAKE_COMMAND} -E env NEXIT_SYSROOT=${NEXIT_QT_BUILD}/sysroot NEXIT_LLVM_BIN=${NEXIT_LLVM_ROOT}/bin
     ${CMAKE_COMMAND} -S ${CMAKE_SOURCE_DIR}/nexit-shell -B ${NEXIT_SHELL_BUILD} -G Ninja
     -DCMAKE_TOOLCHAIN_FILE=${NEXIT_QT_BUILD}/nexit/usr/local/lib/cmake/Qt6/qt.toolchain.cmake
     -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr/local -DCMAKE_SKIP_INSTALL_RPATH=ON
-    -DBUILD_TESTING=OFF -DKLARA_WAYLAND=ON
+    -DBUILD_TESTING=OFF -DKLARA_WAYLAND=ON -DNEXIT_APPLE=${out}/apple/root
   THEN ${CMAKE_COMMAND} --build ${NEXIT_SHELL_BUILD} --parallel ${jobs}
   THEN ${CMAKE_COMMAND} -E env DESTDIR=${NEXIT_SHELL_BUILD}/nexit
     ${CMAKE_COMMAND} --install ${NEXIT_SHELL_BUILD} --strip)
