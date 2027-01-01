@@ -45,6 +45,11 @@
       "targets": "wayland"
     },
     {
+      "name": "shell",
+      "configurePreset": "default",
+      "targets": "shell"
+    },
+    {
       "name": "tests",
       "configurePreset": "default",
       "targets": "tests"

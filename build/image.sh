@@ -10,6 +10,7 @@
 #   libraries that are packages      the sysroot of nexit-qt
 #   Qt                               nexit-qt
 #   the compositor                   nexit-wayland
+#   the desktop                      nexit-shell
 #   the tests                        tests/
 #
 # Apple's launchd is process 1, and what Apple's layer has replaces FreeBSD's: a
@@ -24,6 +25,7 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 : "${KERNEL_BUILD_DIR:=$HOME/nexit-build/kernel}"
 : "${OS_BUILD_DIR:=$HOME/nexit-os-build}"
 : "${QT_BUILD_DIR:=$HOME/nexit-qt-build}" "${WAYLAND_BUILD_DIR:=$HOME/nexit-wayland-build}"
+: "${SHELL_BUILD_DIR:=$HOME/nexit-shell-build}"
 : "${BUILD_DIR:=$OS_BUILD_DIR/image}"
 
 tree=$KERNEL_BUILD_DIR/obj$KERNEL_BUILD_DIR/src/$TARGET.$TARGET_ARCH
@@ -55,6 +57,7 @@ check() {
 	[ -x "$contrib/usr/bin/sudo" ] || die "sudo and zsh are not there; build the target contrib"
 	[ -d "$QT_BUILD_DIR/nexit/usr/local/lib" ] || die "Qt is not there; build the target qt"
 	[ -x "$WAYLAND_BUILD_DIR/nexit/usr/local/bin/nexit-compositor" ] || die "the compositor is not there; build the target wayland"
+	[ -x "$SHELL_BUILD_DIR/nexit/usr/local/bin/klara" ] || die "the desktop is not there; build the target shell"
 	[ -f "$tests/run.sh" ] || die "the tests are not there; build the target tests"
 	for tool in makefs mkimg; do
 		[ -x "$hosttools/$tool" ] || die "$hosttools/$tool is missing; build the target world"
@@ -146,7 +149,7 @@ assemble() {
 	rsync -a "$contrib/" "$root/"
 	chmod 0440 "$root/etc/sudoers"
 
-	say "Packages, Qt and the compositor"
+	say "Packages, Qt, the compositor and the desktop"
 	add_local "$QT_BUILD_DIR/sysroot"
 	# What only running programs need: a font, and LLVM, with which Mesa draws.
 	python3 "$repo/nexit-qt/build/packages.py" "$QT_BUILD_DIR/downloads/packagesite.yaml" \
@@ -160,7 +163,11 @@ assemble() {
 		[ -e "${f%.sample}" ] || cp "$f" "${f%.sample}"
 	done
 	add_local "$QT_BUILD_DIR/nexit"
-	add_local "$WAYLAND_BUILD_DIR/nexit"
+	for part in "$WAYLAND_BUILD_DIR" "$SHELL_BUILD_DIR"; do
+		add_local "$part/nexit"
+		# Their services, for launchd.
+		rsync -a "$part/nexit/System/" "$root/System/"
+	done
 
 	say "The tests"
 	mkdir -p "$root/usr/tests/nexit"
@@ -179,7 +186,7 @@ assemble() {
 libraries() {
 	say "Checking the libraries"
 	python3 "$repo/build/libraries.py" "$LLVM_BIN/llvm-readelf" "$root" "$repo/build/places" "$BUILD_DIR/paths.txt" \
-		/usr/local/bin/nexit-compositor /usr/tests/nexit /sbin/launchd /bin/launchctl \
+		/usr/local/bin/nexit-compositor /usr/local/bin/klara /usr/tests/nexit /sbin/launchd /bin/launchctl \
 		/usr/sbin/configd /usr/sbin/notifyd /usr/lib/system \
 		/usr/libexec/deviced /usr/bin/sudo /bin/zsh \
 		/usr/local/lib/libQt6WaylandClient.so.6 /usr/local/lib/libQt6WaylandCompositor.so.6 \

@@ -111,3 +111,4 @@ install(PROGRAMS system/base.sh system/libraries.sh system/paths.sh DESTINATION 
 install(FILES ../build/places DESTINATION .)
 install(PROGRAMS launchd/services.sh launchd/hostname.sh launchd/nextbsd.sh DESTINATION launchd)
 install(PROGRAMS wayland/compositor.sh wayland/services.sh DESTINATION wayland)
+install(PROGRAMS shell/session.sh DESTINATION shell)

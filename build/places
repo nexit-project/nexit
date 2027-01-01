@@ -47,6 +47,9 @@
 # Wayland: the compositor and the projects in nexit-wayland/third_party
 [nexit-wayland]
 /usr/local/bin/nexit-compositor
+/usr/local/libexec/nexit-session
+/System/Library/LaunchDaemons/org.nexit.seatd.plist
+/System/Library/LaunchDaemons/org.nextbsd.WindowServer.plist
 [wlroots]
 /usr/local/lib/libwlroots-0.20.so
 [libliftoff]
@@ -74,6 +77,12 @@ in /usr/local/lib/libwlroots-0.20.so liftoff_device
 /usr/local/lib/libdisplay-info.so.4
 [epoll-shim]
 /usr/local/lib/libepoll-shim.so.0
+
+# The desktop
+[nexit-shell]
+/usr/local/bin/klara
+/usr/local/share/klara/style
+/System/Library/LaunchDaemons/org.nexit.shell.plist
 
 # What those need. Libraries that are not named here are found by following the
 # ones above.

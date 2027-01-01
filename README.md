@@ -5,7 +5,7 @@ that in QEMU.
 
 | Layer | From | Built by |
 |---|---|---|
-| Shell and programs | `nexit-shell`, to come | |
+| Desktop | `nexit-shell` | CMake |
 | Compositor, wlroots, libwayland | `nexit-wayland` | CMake, Meson |
 | Qt 6 | `nexit-qt` | CMake |
 | Libraries that both use (libinput, Mesa, ...) | FreeBSD's packages | not compiled here |
@@ -14,6 +14,31 @@ that in QEMU.
 | `sudo`, `zsh` | `nexit-core` | `build/contrib.sh` |
 | Base system | `nexit-core` | `build/world.sh` |
 | Kernel with Mach, kernel events and IOKit | `nexit-core` | `nexit-core/build/kernel.sh` |
+
+Each layer stands on those below it: `nexit-core` → `nexit-wayland` and
+`nexit-qt` → `nexit-shell`.
+
+## Starting up
+
+nexit starts the desktop, not a text login. `launchd` runs three services:
+
+| Service | What it is | From |
+|---|---|---|
+| `org.nexit.seatd` | Opens mouse and keyboard for the compositor | `nexit-wayland/session` |
+| `org.nextbsd.WindowServer` | `nexit-compositor`: has the screen, mouse and keyboard | `nexit-wayland/session` |
+| `org.nexit.shell` | The desktop, on the whole screen of the compositor | `nexit-shell/session` |
+
+The desktop is itself the compositor for the programs in its windows; the one of
+`nexit-wayland` shows the result. Both run as `admin`, without asking for a
+password, as there is no login window yet. Without a graphics driver the
+compositor draws on the picture that UEFI set up (`/dev/ttyv0`).
+
+The name `org.nextbsd.WindowServer` is NextBSD's: while that service is loaded,
+`launchd` starts no text login on the screen. The serial console keeps its login.
+For a text login on the screen as well:
+`launchctl unload /System/Library/LaunchDaemons/org.nextbsd.WindowServer.plist`.
+
+Logs: `/var/log/windowserver.log`, `/var/log/nexit-shell.log`, `/var/log/seatd.log`.
 
 ## Apple's layer in place of FreeBSD's
 
@@ -35,7 +60,7 @@ every file that was left out.
 
 ## Building
 
-The three parts are repositories of their own, here as submodules, each with
+The four parts are repositories of their own, here as submodules, each with
 submodules of its own (FreeBSD, Qt, Apple's sources), so this downloads a lot:
 
 ```sh
@@ -48,9 +73,12 @@ Once, for the tools (they use sudo):
 sh nexit-core/build/kernel.sh deps
 sh nexit-core/build/qemu.sh deps
 sh nexit-qt/build/qt.sh deps
-sudo apt install meson rsync hwdata libexpat1-dev
+sudo apt install meson rsync hwdata libexpat1-dev qemu-system-gui
 sudo usermod -aG kvm $USER       # fast QEMU; log in again afterwards
 ```
+
+Without `kvm` QEMU emulates the processor: the desktop then needs minutes to
+appear and is too slow to use.
 
 Then:
 
@@ -64,14 +92,14 @@ The first build takes hours, most of them for Qt. Later ones only repeat what
 changed. With little memory: `cmake --preset default -DNEXIT_JOBS=2`.
 
 One part only: `kernel`, `world`, `apple`, `services`, `contrib`, `qt`, `wayland`,
-`tests`, `image`.
+`shell`, `tests`, `image`.
 
 ## Running
 
 | Preset | What it does |
 |---|---|
-| `qemu` | Brings the image up to date and boots it with the console in the terminal. Log in as `root` without a password; Ctrl-A X quits |
-| `smoke` | Boots until the login prompt |
+| `qemu` | Brings the image up to date and boots it, with the screen in a window and the console in the terminal. Log in there as `root` without a password; Ctrl-A X quits |
+| `smoke` | Boots until the desktop is on the screen, and keeps a picture of it in `~/nexit-os-build/vm/screen.png` |
 | `test` | Boots, runs all tests, and copies what they made |
 | `vm-run`, `vm-smoke`, `vm-test` | The same with the image as it is, without building |
 
@@ -96,14 +124,14 @@ library is missing. Inside nexit, in this order:
 | `launchd` | `launchd` is process 1, its services answer, FreeBSD's old parts are gone; the computer's name; and all of NextBSD's own tests of a running system, which take the longest |
 | `qt` | Event loop, threads, processes, files, sockets; QML drawn without a screen; Qt together with libdispatch and Mach |
 | `wayland` | The compositor starts, shows a Qt window with the right colors, and stops; what libwayland needs of the kernel; input devices from the kernel to libinput, also plugged in later; the compositor as a service of `launchd`, with `seatd` and `notifyd` |
+| `shell` | The session that starts by itself: the desktop is on the real screen, not as root, shows the window of a program, and starts again when it dies |
 
 A new test is a program or script in `tests/<group>` that exits 0, added to
 `tests/CMakeLists.txt`.
 
 ## Limits for now
 
-- There are no graphics drivers (`drm-kmod`), so the compositor is tested
-  without a screen, drawing on the processor.
-- The compositor shows windows but has no input, and no protocol for panels
-  (`layer-shell`) yet. A shell needs both.
+- There are no graphics drivers (`drm-kmod`): everything is drawn on the
+  processor, and the screen keeps the size that UEFI gave it.
+- No login window, and no lock screen.
 # nexit

@@ -2,7 +2,7 @@
 # The compositor as a service of launchd, on the kernel's own input devices:
 # launchd starts seatd and the compositor, seatd opens the devices for it, and
 # launchd starts the compositor again when it dies. The two jobs exist only
-# while the test runs. Without a screen, which needs a graphics driver.
+# while the test runs; nexit's own session stops for that long. Without a screen, which needs a graphics driver.
 here=$(cd "$(dirname "$0")" && pwd)
 bin=$here/../bin
 results=/tmp/nexit-results
@@ -46,13 +46,22 @@ job() {
 }
 seatd=org.nexit.test.seatd
 compositor=org.nexit.test.compositor
+daemons=/System/Library/LaunchDaemons
+session="org.nexit.shell org.nextbsd.WindowServer org.nexit.seatd"
 finish() {
 	launchctl unload "$dir/$compositor.plist" 2>/dev/null
 	launchctl unload "$dir/$seatd.plist" 2>/dev/null
+	until_true 30 runs_not $seatd
 	rm -rf "$dir"
+	for own in org.nexit.seatd org.nextbsd.WindowServer org.nexit.shell; do launchctl load "$daemons/$own.plist"; done
 }
 trap finish EXIT
 : >"$log"
+for own in $session; do
+	launchctl unload "$daemons/$own.plist"
+	check "$own stops" until_true 30 runs_not "$own"
+done
+rm -f /var/run/seatd.sock
 
 # nexit, like NextBSD, has one console and no others to switch to, so seatd does
 # not have to watch for that.

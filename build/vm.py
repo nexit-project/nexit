@@ -3,13 +3,15 @@
 
 usage: vm.py run|smoke|test [<group of tests>...]
 
-  run    with the console in the terminal; Ctrl-A X quits. Changes are kept in
-         BUILD_DIR/disk.qcow2 until the image is made again.
-  smoke  until the login prompt
+  run    with the screen in a window and the console in the terminal; Ctrl-A X
+         quits. Changes are kept in BUILD_DIR/disk.raw until the image is
+         made again. Without the package qemu-system-gui the screen is on
+         VNC, at localhost:5901.
+  smoke  until the desktop is on the screen, whose picture is BUILD_DIR/screen.png
   test   logs in, runs the tests and copies what they made to BUILD_DIR/results
 
 smoke and test never change the image. Settings, as environment variables:
-MEM, CPUS, TIMEOUT (seconds for booting; the tests get eight times that),
+MEM, CPUS, DISPLAY_TYPE (gtk, sdl, none or vnc=:1, for run), TIMEOUT (seconds for booting; the tests get eight times that),
 QEMU_ARGS.
 """
 import os
@@ -18,6 +20,7 @@ import re
 import selectors
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 import tarfile
@@ -50,8 +53,22 @@ def command(*extra):
             "-drive", f"if=pflash,format=raw,readonly=on,file={OVMF_CODE}",
             "-drive", f"if=pflash,format=raw,file={BUILD}/efivars.fd",
             "-netdev", "user,id=net0", "-device", "virtio-net-pci,netdev=net0",
-            "-device", "virtio-rng-pci", "-display", "none",
+            "-device", "virtio-rng-pci", "-vga", "std",
+            # A tablet, so that the mouse does not have to be caught by the window.
+            "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
             *shlex.split(ENV("QEMU_ARGS", "")), *extra]
+
+
+def display():
+    """The window for the screen that this QEMU has, else VNC."""
+    kind = ENV("DISPLAY_TYPE")
+    if not kind:
+        known = subprocess.run(["qemu-system-x86_64", "-display", "help"], capture_output=True, text=True).stdout.split()
+        window = ENV("DISPLAY") or ENV("WAYLAND_DISPLAY")
+        kind = next((k for k in ("gtk", "sdl") if window and k in known), "vnc=127.0.0.1:1")
+    if kind.startswith("vnc"):
+        print("==> The screen is on VNC, at localhost:5901. For a window: sudo apt install qemu-system-gui", flush=True)
+    return ["-display", kind]
 
 
 class Machine:
@@ -66,7 +83,8 @@ class Machine:
                     "-device", "virtio-blk-pci,drive=disk,bootindex=0",
                     "-drive", f"if=none,id=results,format=raw,file={results}",
                     "-device", "virtio-blk-pci,drive=results",
-                    "-monitor", "none", "-serial", "stdio"),
+                    "-display", "none", "-serial", "stdio",
+                    "-monitor", f"unix:{BUILD}/monitor,server=on,wait=off"),
             stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         self.selector = selectors.DefaultSelector()
         self.selector.register(self.process.stdout, selectors.EVENT_READ)
@@ -103,6 +121,17 @@ class Machine:
                 self.log.flush()
                 self.text += data
 
+    def picture(self, file):
+        """Saves what is on the screen, as QEMU sees it."""
+        with socket.socket(socket.AF_UNIX) as monitor:
+            monitor.connect(str(BUILD / "monitor"))
+            file.unlink(missing_ok=True)
+            monitor.sendall(f"screendump {file} -f png\n".encode())
+            deadline = time.monotonic() + 30
+            while not (file.exists() and file.stat().st_size) and time.monotonic() < deadline:
+                time.sleep(0.5)
+            time.sleep(1)
+
     def stop(self):
         if self.process.poll() is None:
             self.process.kill()
@@ -116,12 +145,15 @@ class Machine:
 
 
 def run():
-    disk = BUILD / "disk.qcow2"
+    disk = BUILD / "disk.raw"
     if not disk.exists() or disk.stat().st_mtime < IMAGE.stat().st_mtime:
-        subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "-F", "raw", "-b", IMAGE, disk], check=True)
+        # With a new name at first, so that a copy that was stopped is not used.
+        part = BUILD / "disk.part"
+        subprocess.run(["cp", "--sparse=always", "--reflink=auto", IMAGE, part], check=True)
+        part.replace(disk)
     print("==> Booting nexit; log in as root without a password; Ctrl-A X quits", flush=True)
-    argv = command("-drive", f"if=none,id=disk,format=qcow2,file={disk}",
-                   "-device", "virtio-blk-pci,drive=disk,bootindex=0", "-serial", "mon:stdio")
+    argv = command("-drive", f"if=none,id=disk,format=raw,file={disk}",
+                   "-device", "virtio-blk-pci,drive=disk,bootindex=0", "-serial", "mon:stdio", *display())
     os.execvp(argv[0], argv)
 
 
@@ -135,10 +167,20 @@ def test(groups, smoke=False):
     try:
         vm.wait(rb"login: ", TIMEOUT)
         print(f"==> The login prompt came after {time.monotonic() - start:.0f} seconds", flush=True)
-        if smoke:
-            return
         vm.type("root")
         vm.wait(rb"root@\S*:\S* [#%] ?|\n# ", 120)
+        if smoke:
+            # Up is when it is shown and has nothing left to draw.
+            vm.type("until grep -q 'mapped: Klara' /var/log/windowserver.log; do sleep 2; done; old=; "
+                    "until t=$(ps -axo time,comm | grep klara) && [ \"$t\" = \"$old\" ]; do old=$t; sleep 5; done; "
+                    "echo DESKTOP-''UP")
+            try:
+                vm.wait(rb"DESKTOP-UP", TIMEOUT)
+            finally:
+                if vm.process.poll() is None:
+                    vm.picture(BUILD / "screen.png")
+            print(f"==> The desktop is up after {time.monotonic() - start:.0f} seconds; its picture is {BUILD}/screen.png")
+            return
         # Split, so that the typed commands do not match what is waited for.
         vm.type("sh /usr/tests/nexit/run.sh " + " ".join(groups) +
                 "; tar -cf /dev/vtbd1 -C /tmp/nexit-results .; sync; echo NEXIT-TESTS-''END")

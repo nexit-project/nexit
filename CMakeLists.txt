@@ -5,8 +5,8 @@
 #   cmake --build --preset test    the same, then boots it in QEMU and tests it
 #
 #   kernel -> world -> apple --+
-#   sysroot -> qt -------------+-> tests -> image -> qemu, smoke, test
-#         \--> wayland --------+
+#   sysroot -> qt -------+-----+-> tests -> image -> qemu, smoke, test
+#         \--> wayland --+-> shell
 #
 # Every part has a build of its own (FreeBSD's make, Qt's CMake, Meson), so the
 # targets run those. Each knows what is up to date, so the targets always run.
@@ -19,7 +19,7 @@ endif()
 if(CMAKE_BINARY_DIR STREQUAL CMAKE_SOURCE_DIR)
   message(FATAL_ERROR "Build outside the sources: cmake --preset default")
 endif()
-foreach(part core qt wayland)
+foreach(part core qt wayland shell)
   if(NOT EXISTS "${CMAKE_SOURCE_DIR}/nexit-${part}/CMakeLists.txt")
     message(FATAL_ERROR "nexit-${part} is missing; clone it here")
   endif()
@@ -33,6 +33,7 @@ set(NEXIT_PNP_IDS "" CACHE FILEPATH "pnp.ids (empty: that of the package hwdata)
 set(NEXIT_CORE_BUILD "$ENV{HOME}/nexit-build" CACHE PATH "Build directory of nexit-core")
 set(NEXIT_QT_BUILD "$ENV{HOME}/nexit-qt-build" CACHE PATH "Build directory of nexit-qt")
 set(NEXIT_WAYLAND_BUILD "$ENV{HOME}/nexit-wayland-build" CACHE PATH "Build directory of nexit-wayland")
+set(NEXIT_SHELL_BUILD "$ENV{HOME}/nexit-shell-build" CACHE PATH "Build directory of nexit-shell")
 
 if(NEXIT_JOBS)
   set(jobs "${NEXIT_JOBS}")
@@ -42,7 +43,8 @@ endif()
 set(out "${CMAKE_BINARY_DIR}")
 set(common ${CMAKE_COMMAND} -E env LLVM=${NEXIT_LLVM} LLVM_BIN=${NEXIT_LLVM_ROOT}/bin JOBS=${jobs}
   KERNEL_BUILD_DIR=${NEXIT_CORE_BUILD}/kernel OS_BUILD_DIR=${out} WORLD_BUILD_DIR=${out}/world
-  QT_BUILD_DIR=${NEXIT_QT_BUILD} WAYLAND_BUILD_DIR=${NEXIT_WAYLAND_BUILD})
+  QT_BUILD_DIR=${NEXIT_QT_BUILD} WAYLAND_BUILD_DIR=${NEXIT_WAYLAND_BUILD}
+  SHELL_BUILD_DIR=${NEXIT_SHELL_BUILD})
 
 # nexit_part(<name> <comment> [DEPENDS <targets>] COMMAND <command> [THEN <command>]...)
 function(nexit_part name comment)
@@ -81,6 +83,17 @@ nexit_part(wayland "Compositor (nexit-wayland)" DEPENDS sysroot
   THEN ${CMAKE_COMMAND} -E env DESTDIR=${NEXIT_WAYLAND_BUILD}/nexit
     ${CMAKE_COMMAND} --install ${NEXIT_WAYLAND_BUILD})
 
+# The desktop: drawn with Qt, shown by the compositor.
+nexit_part(shell "Desktop (nexit-shell)" DEPENDS qt wayland
+  COMMAND ${CMAKE_COMMAND} -E env NEXIT_SYSROOT=${NEXIT_QT_BUILD}/sysroot NEXIT_LLVM_BIN=${NEXIT_LLVM_ROOT}/bin
+    ${CMAKE_COMMAND} -S ${CMAKE_SOURCE_DIR}/nexit-shell -B ${NEXIT_SHELL_BUILD} -G Ninja
+    -DCMAKE_TOOLCHAIN_FILE=${NEXIT_QT_BUILD}/nexit/usr/local/lib/cmake/Qt6/qt.toolchain.cmake
+    -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr/local -DCMAKE_SKIP_INSTALL_RPATH=ON
+    -DBUILD_TESTING=OFF -DKLARA_WAYLAND=ON
+  THEN ${CMAKE_COMMAND} --build ${NEXIT_SHELL_BUILD} --parallel ${jobs}
+  THEN ${CMAKE_COMMAND} -E env DESTDIR=${NEXIT_SHELL_BUILD}/nexit
+    ${CMAKE_COMMAND} --install ${NEXIT_SHELL_BUILD} --strip)
+
 # What needs those libraries, but belongs to the core: nexit's own services, and
 # programs that are neither Apple's nor FreeBSD's.
 nexit_part(services "nexit's services (nexit-core)" DEPENDS apple sysroot
@@ -101,12 +114,12 @@ nexit_part(tests "Tests" DEPENDS apple qt
     -DNEXIT_ROOT=${CMAKE_SOURCE_DIR} -DNEXIT_APPLE=${out}/apple/root
   THEN ${CMAKE_COMMAND} --build ${out}/tests/obj --parallel ${jobs}
   THEN ${CMAKE_COMMAND} --install ${out}/tests/obj)
-nexit_part(image "Disk image" DEPENDS tests wayland services contrib
+nexit_part(image "Disk image" DEPENDS tests shell services contrib
   COMMAND ${common} BUILD_DIR=${out}/image sh ${CMAKE_SOURCE_DIR}/build/image.sh)
 add_custom_target(os ALL DEPENDS image)
 
-# In QEMU: qemu with the console in the terminal, smoke until the login prompt,
-# test runs the tests. The vm- targets use the image as it is.
+# In QEMU: qemu with the screen in a window and the console in the terminal,
+# smoke until the desktop is on the screen, test runs the tests. The vm- targets use the image as it is.
 foreach(action run smoke test)
   nexit_part(vm-${action} "nexit in QEMU"
     COMMAND ${CMAKE_COMMAND} -E env BUILD_DIR=${out}/vm IMAGE=${out}/image/nexit.raw

@@ -10,7 +10,7 @@ passed=0
 failed=0
 failed_names=
 
-for group in ${*:-system kernel mach apple launchd qt wayland}; do
+for group in ${*:-system kernel mach apple launchd qt wayland shell}; do
 	for t in "$dir/$group"/*; do
 		[ -f "$t" ] && [ -x "$t" ] || continue
 		name=$group/$(basename "$t")

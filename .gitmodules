@@ -10,3 +10,7 @@
 	path = nexit-wayland
 	url = https://github.com/nexit-project/nexit-wayland.git
 	branch = main
+[submodule "nexit-shell"]
+	path = nexit-shell
+	url = https://github.com/nexit-project/nexit-shell.git
+	branch = main
